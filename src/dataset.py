@@ -61,9 +61,9 @@ def build(fires: pd.DataFrame, muni: pd.DataFrame, weather: pd.DataFrame) -> pd.
     df = df.merge(big.assign(target=1), on=["muni_code", "date"], how="left")
     df["target"] = df.target.fillna(0).astype(int)
     df["year"] = df.date.dt.year
-    angle = 2 * np.pi * df.date.dt.dayofyear / 365.25
+    angle = 2 * np.pi * df.date.dt.day_of_year / 365.25
     df["doy_sin"], df["doy_cos"] = np.sin(angle), np.cos(angle)
-    df["weekend"] = (df.date.dt.dayofweek >= 5).astype(int)
+    df["weekend"] = (df.date.dt.day_of_week >= 5).astype(int)
     df = add_history(df)
     # The first year has no past: it only serves as history.
     return df[df.year > first.year].sort_values(["date", "muni_code"]).reset_index(drop=True)

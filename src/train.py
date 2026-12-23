@@ -46,7 +46,7 @@ def main():
     gbm = LGBMClassifier(n_estimators=2000, learning_rate=0.03, num_leaves=31,
                          min_child_samples=200, subsample=0.8, subsample_freq=1,
                          colsample_bytree=0.8, reg_lambda=5, random_state=0, verbose=-1)
-    gbm.fit(train[FEATURES], train.target, eval_set=[(val[FEATURES], val.target)],
+    gbm.fit(train[FEATURES], train.target, eval_X=val[FEATURES], eval_y=val.target,
             eval_metric="average_precision", callbacks=[early_stopping(100, verbose=False)])
 
     sets = {"validation 2022-2023": val}
