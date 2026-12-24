@@ -45,10 +45,14 @@ def fetch(lat: float, lon: float, start: str, end: str) -> pd.DataFrame:
         "daily": ",".join(VARS), "models": "era5", "elevation": "nan",
         "timezone": "Europe/Lisbon",
     }
+    return get_daily(URL, params)
+
+
+def get_daily(url: str, params: dict) -> pd.DataFrame:
     errors = 0
     while True:
         try:
-            r = requests.get(URL, params=params, timeout=120)
+            r = requests.get(url, params=params, timeout=120)
         except requests.RequestException:
             errors += 1
             if errors == 5:

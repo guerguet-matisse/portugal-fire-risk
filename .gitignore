@@ -223,4 +223,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Project data (rebuilt by src/)
-data/
+/data/
+
+# Rebuilt every day
+/web/forecast.json

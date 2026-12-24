@@ -2,7 +2,9 @@
 
 Daily wildfire risk prediction for Portuguese municipalities.
 
-**Status:** in progress (model frozen, interactive map next).
+**Status:** in progress (model frozen, interactive map ready).
+
+![Map of fire risk on 29 July 2025, with actual fires](reports/map.png)
 
 ## Setup
 
@@ -58,6 +60,20 @@ Limits:
 - the FWI uses daily extremes instead of noon weather.
 
 Full output: `reports/results.txt`.
+
+## Map
+
+```bash
+python src/webdata.py
+python src/predict.py
+python -m http.server -d web
+```
+
+Then open http://localhost:8000. `webdata.py` builds the 2024-2025 replay (once after training),
+`predict.py` makes the 7-day forecast. A GitHub Action rebuilds the forecast every morning.
+
+Municipality boundaries: CAOP, Direção-Geral do Território, via
+[caop_GeoJSON](https://github.com/nmota/caop_GeoJSON), simplified.
 
 ## Tests
 

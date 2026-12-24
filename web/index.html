@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portugal fire risk</title>
+<meta name="description" content="Daily wildfire risk for the 278 municipalities of mainland Portugal, from a machine learning model.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'><path fill='%23fff' d='M0 0h56v56H0z'/><path fill='%231f4e9e' d='M0 0h24A24 24 0 0 1 0 24zM56 0v24A24 24 0 0 1 32 0zM0 56V32a24 24 0 0 1 24 24zM56 56H32a24 24 0 0 1 24-24z'/><path fill='%23de7423' d='m28 14 14 14-14 14-14-14z'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script src="d3.min.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <section class="panel" aria-label="Map">
+    <div class="glaze">
+      <svg id="map" role="img"></svg>
+      <div class="joints" aria-hidden="true"></div>
+      <div class="legend" id="legend"></div>
+      <div class="zoom">
+        <button type="button" id="zin" data-aria="zoomIn">+</button>
+        <button type="button" id="zout" data-aria="zoomOut">−</button>
+        <button type="button" id="zreset" data-aria="zoomReset" hidden>↺</button>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+  </section>
+
+  <div class="side">
+    <header>
+      <h1 data-t="title"></h1>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en">English</button>
+        <button type="button" data-lang="pt">Português</button>
+      </div>
+    </header>
+    <p class="intro" data-t="intro"></p>
+
+    <div class="modes" role="group" data-aria="period">
+      <button type="button" data-mode="forecast" data-t="forecast"></button>
+      <button type="button" data-mode="2025" data-t="summer25"></button>
+      <button type="button" data-mode="2024" data-t="summer24"></button>
+    </div>
+    <p class="notice" id="notice" hidden></p>
+    <section class="time" id="time"></section>
+
+    <section class="place" id="place" aria-live="polite"></section>
+
+    <section class="rank">
+      <div class="rank-head">
+        <h2 data-t="rank"></h2>
+        <input id="search" list="names" autocomplete="off" data-ph="search" data-aria="search">
+        <datalist id="names"></datalist>
+      </div>
+      <ol id="rank"></ol>
+    </section>
+
+    <section class="about">
+      <h2 data-t="aboutTitle"></h2>
+      <p data-t="about1"></p>
+      <p data-t="about2"></p>
+      <p data-t="about3"></p>
+      <p class="sources" data-t="sources"></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

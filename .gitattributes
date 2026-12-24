@@ -1,0 +1,2 @@
+# LightGBM reads this file by byte offsets: never change its line endings.
+models/lightgbm.txt -text
