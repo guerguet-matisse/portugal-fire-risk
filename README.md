@@ -1,82 +1,119 @@
-# portugal-fire-risk
+# Portugal Fire Risk
 
-Daily wildfire risk prediction for Portuguese municipalities.
+[![Daily forecast](https://github.com/guerguet-matisse/portugal-fire-risk/actions/workflows/daily.yml/badge.svg)](https://github.com/guerguet-matisse/portugal-fire-risk/actions/workflows/daily.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status:** in progress (model frozen, interactive map ready).
+Daily wildfire risk forecasts for the 278 municipalities of mainland Portugal, from open data to a live interactive map.
 
-![Map of fire risk on 29 July 2025, with actual fires](reports/map.png)
+**[Open the live map](https://guerguet-matisse.github.io/portugal-fire-risk/)** (English and Portuguese)
 
-## Setup
+![Fire risk on 29 July 2025, with the fires that actually occurred](reports/map.png)
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
+*Estimated risk on 29 July 2025. Circles show the fires of 1 ha or more that actually occurred.*
+
+## Overview
+
+**Question.** What is the probability that a fire of 1 hectare or more starts in a given municipality on a given day, and does a machine learning model improve on the Canadian Fire Weather Index (FWI), a standard measure of fire danger?
+
+**Answer.** On two unseen years (2024-2025), a gradient boosting model improves PR-AUC by 23% over a baseline combining the FWI with local fire history (95% interval: +6% to +47%). A logistic regression using the same features performs on par with it.
 
 ## Data
 
-```bash
-python src/fires.py
-python src/weather.py
+| Source | Content | Volume |
+|---|---|---|
+| [ICNF](https://fogos.icnf.pt/localizador/webserviceocorrencias.asp) | Rural fire records, 2013-2025 | 162,605 fires |
+| [ERA5 via Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api) | Daily temperature, humidity, wind, rain and evapotranspiration | 137 grid cells of 0.25° |
+| [CAOP](https://github.com/nmota/caop_GeoJSON) | Municipality boundaries (Direção-Geral do Território) | 278 municipalities |
+
+The resulting table has 1.2 million rows, one per municipality and day. Fires are rare: 1.6% of rows are positive.
+
+## Method
+
+```mermaid
+flowchart LR
+    A[ICNF fires] --> C[Municipality-day table]
+    B[ERA5 weather] --> F[FWI and drought features] --> C
+    C --> D[Models] --> E[Time-based evaluation]
+    D --> G[7-day forecast] --> H[Interactive map]
+    W[ECMWF forecast] --> G
 ```
 
-The first script downloads fire records from the [ICNF web service](https://fogos.icnf.pt/localizador/webserviceocorrencias.asp),
-removes duplicates and impossible coordinates, and writes `data/processed/fires.csv`.
-
-The second script adds daily ERA5 weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
-The free API has a daily quota: if it is reached, run the script again the next day to resume.
-
-## Models
-
-```bash
-python src/dataset.py
-python src/train.py
-```
-
-One row per municipality and day. Target: at least one fire of 1 ha or more.
-The model is compared with the Canadian Fire Weather Index (FWI), computed in `src/fwi.py`.
-The split follows time: training up to 2021, validation on 2022-2023, final test on 2024-2025.
+- **Features (26).** Daily weather, 7 to 90-day aggregates, the six components of the FWI system, season, location, and the municipality's fire rate over previous years only.
+- **FWI.** Implemented from the original equations. It reproduces the first day of the published reference table and has a rank correlation of 0.87 with the values recorded by ICNF.
+- **Models.** Climatology, FWI, logistic regression and LightGBM.
+- **Evaluation.** Training on 2014-2021, validation on 2022-2023, test on 2024-2025. The test set was used once, after the model was frozen. Confidence intervals come from a weekly block bootstrap.
+- **Explanations.** SHAP values, grouped into six factors, are shown on the map for each prediction.
 
 ## Results
 
-Final test on 2024-2025 (203,218 municipality-days, 1.03% with a fire of 1 ha or more),
-run once after the model was frozen:
+Test set, 2024-2025: 203,218 municipality-days, 1.03% positive.
 
-| Model | PR-AUC | ROC-AUC | Fires in the top 5% riskiest rows |
+| Model | PR-AUC | ROC-AUC | Recall in the top 5% |
 |---|---|---|---|
 | FWI alone | 0.028 | 0.765 | 15% |
 | Climatology (municipality and month) | 0.069 | 0.843 | 36% |
 | FWI + local history | 0.117 | 0.884 | 43% |
-| Logistic regression | 0.149 | 0.884 | 47% |
-| **LightGBM** | **0.144** | **0.905** | **49%** |
+| Logistic regression | **0.149** | 0.884 | 47% |
+| LightGBM (deployed) | 0.144 | **0.905** | **49%** |
 
-LightGBM beats "FWI + local history" by 23% in PR-AUC (95% interval: +6% to +47%).
+*Recall in the top 5%: share of fire days found among the 5% of municipality-days ranked as most risky.*
 
-Limits:
-- logistic regression is on par with LightGBM, slightly ahead in PR-AUC;
-- the highest risks are overestimated (top 1%: 30% predicted, 22% observed);
-- weather is observed (ERA5), so scores with real forecasts would be lower;
-- the FWI uses daily extremes instead of noon weather.
+The full output, with calibration and yearly scores, is in [`reports/results.txt`](reports/results.txt).
 
-Full output: `reports/results.txt`.
+## Limitations
 
-## Map
+- LightGBM is not clearly better than logistic regression, which is slightly ahead in PR-AUC.
+- The highest risks are overestimated: in the top 1%, the model predicts 30% on average and 22% is observed.
+- The test uses reanalysed weather. Live forecasts add their own error, which has not been measured yet.
+- The FWI is computed from daily extremes, as noon weather was not collected.
+- Vegetation, land use and human activity are only captured indirectly, through location and fire history.
 
-```bash
-python src/webdata.py
-python src/predict.py
-python -m http.server -d web
-```
+> This is a student research project, not an official warning system. For official fire danger, see [IPMA](https://www.ipma.pt/en/riscoincendio/rcm.pt/).
 
-Then open http://localhost:8000. `webdata.py` builds the 2024-2025 replay (once after training),
-`predict.py` makes the 7-day forecast. A GitHub Action rebuilds the forecast every morning.
+## Reproduce
 
-Municipality boundaries: CAOP, Direção-Geral do Território, via
-[caop_GeoJSON](https://github.com/nmota/caop_GeoJSON), simplified.
-
-## Tests
+Requires Python 3.12.
 
 ```bash
-pytest
+git clone https://github.com/guerguet-matisse/portugal-fire-risk.git
+cd portugal-fire-risk
+python -m venv .venv
+.venv\Scripts\activate          # Linux and macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+python src/fires.py             # download and clean fire records
+python src/weather.py           # download weather (resumable, about 3 days with the free quota)
+python src/dataset.py           # build the training table
+python src/train.py             # train and compare models on the validation set
+python src/webdata.py           # build the 2024-2025 replay
+python src/predict.py           # forecast the next 7 days
+python -m http.server -d web    # open http://localhost:8000
 ```
+
+Run the tests with `pytest`.
+
+## Repository structure
+
+```text
+src/        data collection, FWI, features, training and forecasting
+tests/      unit tests
+models/     frozen LightGBM model and municipality table
+reports/    final test results and figures
+web/        interactive map (static site)
+.github/    daily forecast and deployment
+```
+
+## References
+
+- Van Wagner, C. E. and Pickett, T. L. (1985). *Equations and FORTRAN program for the Canadian Forest Fire Weather Index System*. Canadian Forestry Service.
+- Cortez, P. and Morais, A. (2007). *A Data Mining Approach to Predict Forest Fires using Meteorological Data*. EPIA 2007.
+- Hersbach, H. et al. (2020). *The ERA5 global reanalysis*. Quarterly Journal of the Royal Meteorological Society.
+- Ke, G. et al. (2017). *LightGBM: A Highly Efficient Gradient Boosting Decision Tree*. NeurIPS 2017.
+
+## Author
+
+**Matisse Guerguet**, student in artificial intelligence (France). [GitHub](https://github.com/guerguet-matisse)
+
+Built with the assistance of Claude (Anthropic) for code and documentation.
+
+Code released under the [MIT License](LICENSE). Data remain under the terms of their providers.
