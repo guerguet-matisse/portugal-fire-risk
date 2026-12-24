@@ -224,6 +224,3 @@ __marimo__/
 
 # Project data (rebuilt by src/)
 /data/
-
-# Rebuilt every day
-/web/forecast.json

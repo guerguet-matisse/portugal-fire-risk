@@ -4,6 +4,7 @@ const T = {
     intro: "A machine learning model estimates, for each municipality of mainland Portugal, the chance that a fire of 1 hectare or more starts on a given day.",
     period: "Period", forecast: "Next 7 days", summer25: "Summer 2025", summer24: "Summer 2024",
     noForecast: "The forecast is not available right now. Showing summer 2025 instead.",
+    lastUpdate: d => `The latest forecast could not be made. This one dates from ${d}.`,
     oldForecast: d => `This forecast is out of date: it starts on ${d}.`,
     sumForecast: (d, n) => `<b>${d}</b><br>${n} ${n === "1" ? "municipality" : "municipalities"} expected to have a fire`,
     sumLow: d => `<b>${d}</b><br>Low risk overall: less than one municipality expected to have a fire`,
@@ -29,6 +30,7 @@ const T = {
     intro: "Um modelo de aprendizagem automática estima, para cada concelho de Portugal continental, a probabilidade de começar um incêndio de 1 hectare ou mais num dado dia.",
     period: "Período", forecast: "Próximos 7 dias", summer25: "Verão de 2025", summer24: "Verão de 2024",
     noForecast: "A previsão não está disponível neste momento. É mostrado o verão de 2025.",
+    lastUpdate: d => `Não foi possível obter a previsão mais recente. Esta é de ${d}.`,
     oldForecast: d => `Esta previsão está desatualizada: começa em ${d}.`,
     sumForecast: (d, n) => `<b>${d}</b><br>${n} ${n === "1" ? "concelho" : "concelhos"} com incêndio previsto`,
     sumLow: d => `<b>${d}</b><br>Risco global baixo: menos de um concelho com incêndio previsto`,
@@ -250,7 +252,9 @@ async function setMode(mode, pick) {
   if (mode === "forecast") {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Lisbon" }).format(new Date());
     S.day = Math.max(0, d.dates.indexOf(today));
-    if (d.dates[d.dates.length - 1] < today) notice = () => t("oldForecast")(date(d.dates[0], { day: "numeric", month: "long", year: "numeric" }));
+    const first = () => date(d.dates[0], { day: "numeric", month: "long", year: "numeric" });
+    if (d.dates[d.dates.length - 1] < today) notice = () => t("oldForecast")(first());
+    else if (S.day > 1) notice = () => t("lastUpdate")(first()); // one day late is normal before the morning run
   } else S.day = d3.maxIndex(d.observed);
   if (S.sel === null) S.sel = d3.maxIndex(d.risk[S.day]);
   refresh();

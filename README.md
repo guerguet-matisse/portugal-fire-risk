@@ -92,6 +92,10 @@ python -m http.server -d web    # open http://localhost:8000
 
 Run the tests with `pytest`.
 
+A GitHub Action rebuilds the forecast and the site every day. If the weather service is unavailable,
+the site keeps the latest forecast and says so once it is more than a day old. Run
+`python src/predict.py --save-history` every few months to refresh the stored weather of the past year.
+
 ## Repository structure
 
 ```text

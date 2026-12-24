@@ -3,6 +3,7 @@ name: Daily forecast
 on:
   schedule:
     - cron: "17 5 * * *"
+    - cron: "17 11 * * *"  # second chance
   push:
     branches: [main]
     paths: ["web/**", "src/**", "models/**", ".github/workflows/daily.yml"]
@@ -15,11 +16,12 @@ permissions:
 
 concurrency:
   group: pages
+  cancel-in-progress: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -30,7 +32,20 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python src/predict.py
+      - name: Keep the published forecast if it is newer
+        run: |
+          curl -fsS -o /tmp/live.json https://guerguet-matisse.github.io/portugal-fire-risk/forecast.json || exit 0
+          python - <<'EOF'
+          import json, pathlib, shutil
+          read = lambda p: json.loads(p.read_text())["updated"] if p.exists() else ""
+          live, repo = pathlib.Path("/tmp/live.json"), pathlib.Path("web/forecast.json")
+          if read(live) > read(repo):
+              shutil.copy(live, repo)
+          EOF
+      - name: Make today's forecast
+        run: python src/predict.py
+        timeout-minutes: 25
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
