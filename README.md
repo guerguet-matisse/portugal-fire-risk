@@ -114,6 +114,4 @@ web/        interactive map (static site)
 
 **Matisse Guerguet**, student in artificial intelligence (France). [GitHub](https://github.com/guerguet-matisse)
 
-Built with the assistance of Claude (Anthropic) for code and documentation.
-
 Code released under the [MIT License](LICENSE). Data remain under the terms of their providers.
