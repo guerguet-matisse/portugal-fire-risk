@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from fires import OUT as FIRES, ROOT
+from fwi import FWI_FEATURES, add_fwi
 from weather import CELLS, OUT as WEATHER
 
 OUT = ROOT / "data" / "processed" / "dataset.pkl"
@@ -17,7 +18,7 @@ PRIOR_DAYS = 365  # smoothing strength for the historical fire rate
 WEATHER_FEATURES = ["tmax", "rhmin", "wind", "rain", "et0", "vpd", "tmax_7d", "rhmin_7d",
                     "rain_7d", "rain_30d", "rain_90d", "balance_30d", "balance_90d",
                     "dry_days"]
-FEATURES = WEATHER_FEATURES + ["doy_sin", "doy_cos", "weekend", "lat", "lon", "hist_rate"]
+FEATURES = WEATHER_FEATURES + FWI_FEATURES + ["doy_sin", "doy_cos", "weekend", "lat", "lon", "hist_rate"]
 
 
 def weather_features(w: pd.DataFrame) -> pd.DataFrame:
@@ -39,7 +40,7 @@ def weather_features(w: pd.DataFrame) -> pd.DataFrame:
         w[f"balance_{n}d"] = roll("bal", n, "sum")
     wet = w.rain.ge(1).groupby(w.cell).cumsum()
     w["dry_days"] = w.groupby([w.cell, wet]).cumcount()
-    return w[["cell", "date"] + WEATHER_FEATURES]
+    return add_fwi(w)[["cell", "date"] + WEATHER_FEATURES + FWI_FEATURES]
 
 
 def add_history(df: pd.DataFrame) -> pd.DataFrame:

@@ -16,6 +16,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from dataset import FEATURES, OUT as DATASET
+from fwi import FWI_FEATURES
 
 
 def scores(y, p) -> dict:
@@ -34,6 +35,18 @@ def climatology(train, df):
     return g.p.reindex(pd.MultiIndex.from_arrays([df.muni_code, df.date.dt.month])).values
 
 
+def logit(x, y):
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)).fit(x, y)
+
+
+def boost(train, val, features):
+    m = LGBMClassifier(n_estimators=2000, learning_rate=0.03, num_leaves=31,
+                       min_child_samples=200, subsample=0.8, subsample_freq=1,
+                       colsample_bytree=0.8, reg_lambda=5, random_state=0, verbose=-1)
+    return m.fit(train[features], train.target, eval_X=val[features], eval_y=val.target,
+                 eval_metric="average_precision", callbacks=[early_stopping(100, verbose=False)])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--test", action="store_true")
@@ -41,21 +54,24 @@ def main():
 
     df = pd.read_pickle(DATASET)
     train, val = df[df.year <= 2021], df[df.year.between(2022, 2023)]
-    logit = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
-    logit.fit(train[FEATURES], train.target)
-    gbm = LGBMClassifier(n_estimators=2000, learning_rate=0.03, num_leaves=31,
-                         min_child_samples=200, subsample=0.8, subsample_freq=1,
-                         colsample_bytree=0.8, reg_lambda=5, random_state=0, verbose=-1)
-    gbm.fit(train[FEATURES], train.target, eval_X=val[FEATURES], eval_y=val.target,
-            eval_metric="average_precision", callbacks=[early_stopping(100, verbose=False)])
+    fwi_x = lambda d: np.log1p(d[["fwi"]])
+    fwi_hist_x = lambda d: np.log1p(d[["fwi"]]).assign(hist=np.log(d.hist_rate))
+    no_fwi = [f for f in FEATURES if f not in FWI_FEATURES]
+    models = {
+        "FWI alone": (logit(fwi_x(train), train.target), fwi_x),
+        "FWI + local history": (logit(fwi_hist_x(train), train.target), fwi_hist_x),
+        "Logistic regression": (logit(train[FEATURES], train.target), lambda d: d[FEATURES]),
+        "LightGBM without FWI": (boost(train, val, no_fwi), lambda d: d[no_fwi]),
+        "LightGBM": (boost(train, val, FEATURES), lambda d: d[FEATURES]),
+    }
+    gbm = models["LightGBM"][0]
 
     sets = {"validation 2022-2023": val}
     if a.test:
         sets["TEST 2024-2025"] = df[df.year >= 2024]
     for name, d in sets.items():
-        res = {"Climatology": climatology(train, d),
-               "Logistic regression": logit.predict_proba(d[FEATURES])[:, 1],
-               "LightGBM": gbm.predict_proba(d[FEATURES])[:, 1]}
+        res = {"Climatology": climatology(train, d)}
+        res |= {k: m.predict_proba(x(d))[:, 1] for k, (m, x) in models.items()}
         print(f"\n{name}: {len(d)} rows, {d.target.mean():.2%} fire days")
         print(pd.DataFrame({k: scores(d.target, p) for k, p in res.items()}).T.round(4).to_string())
     imp = pd.Series(gbm.booster_.feature_importance("gain"), FEATURES)

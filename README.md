@@ -2,7 +2,7 @@
 
 Daily wildfire risk prediction for Portuguese municipalities.
 
-**Status:** in progress (step 2: first models).
+**Status:** in progress (step 3: comparison with the FWI).
 
 ## Setup
 
@@ -33,6 +33,7 @@ python src/train.py
 ```
 
 One row per municipality and day. Target: at least one fire of 1 ha or more.
+The model is compared with the Canadian Fire Weather Index (FWI), computed in `src/fwi.py`.
 The split follows time: training up to 2021, validation on 2022-2023, final test on 2024-2025.
 
 ## Tests
