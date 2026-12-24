@@ -5,7 +5,7 @@
 
 Daily wildfire risk forecasts for the 278 municipalities of mainland Portugal, from open data to a live interactive map.
 
-**[Open the live map](https://guerguet-matisse.github.io/portugal-fire-risk/)** (English and Portuguese)
+**[Open the live map](https://guerguet-matisse.github.io/portugal-fire-risk/)** (English and Portuguese) | **[Read the report](reports/report.pdf)** (PDF, 6 pages)
 
 ![Fire risk on 29 July 2025, with the fires that actually occurred](reports/map.png)
 
@@ -58,7 +58,7 @@ Test set, 2024-2025: 203,218 municipality-days, 1.03% positive.
 
 *Recall in the top 5%: share of fire days found among the 5% of municipality-days ranked as most risky.*
 
-The full output, with calibration and yearly scores, is in [`reports/results.txt`](reports/results.txt).
+The [report](reports/report.pdf) discusses these results in detail. The full output, with calibration and yearly scores, is in [`reports/results.txt`](reports/results.txt).
 
 ## Limitations
 
@@ -98,7 +98,7 @@ Run the tests with `pytest`.
 src/        data collection, FWI, features, training and forecasting
 tests/      unit tests
 models/     frozen LightGBM model and municipality table
-reports/    final test results and figures
+reports/    report (PDF), final test results and figures
 web/        interactive map (static site)
 .github/    daily forecast and deployment
 ```
