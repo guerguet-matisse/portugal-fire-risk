@@ -16,7 +16,12 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from dataset import FEATURES, OUT as DATASET
+from fires import ROOT
 from fwi import FWI_FEATURES
+
+
+REFERENCE = "FWI + local history"
+MODEL = ROOT / "models" / "lightgbm.txt"
 
 
 def scores(y, p) -> dict:
@@ -33,6 +38,28 @@ def climatology(train, df):
     g = train.groupby(key).target.agg(["sum", "size"])
     g["p"] = (g["sum"] + 30 * month.reindex(g.index.get_level_values(1)).values) / (g["size"] + 30)
     return g.p.reindex(pd.MultiIndex.from_arrays([df.muni_code, df.date.dt.month])).values
+
+
+def bootstrap_gain(d, p_new, p_ref, n=500):
+    """95% interval of both PR-AUC and their ratio, resampling whole weeks."""
+    rng = np.random.default_rng(0)
+    weeks = (d.date - d.date.min()).dt.days.to_numpy() // 7
+    rows = [np.flatnonzero(weeks == w) for w in np.unique(weeks)]
+    y, out = d.target.to_numpy(), []
+    for _ in range(n):
+        i = np.concatenate([rows[k] for k in rng.integers(len(rows), size=len(rows))])
+        new, ref = (average_precision_score(y[i], p[i]) for p in (p_new, p_ref))
+        out.append((new, ref, new / ref))
+    return pd.DataFrame(np.percentile(out, [2.5, 97.5], axis=0).T,
+                        ["LightGBM", REFERENCE, "ratio"], ["2.5%", "97.5%"])
+
+
+def calibration(d, p):
+    """Predicted against observed fire rate, by risk group."""
+    groups = pd.cut(pd.Series(p).rank(pct=True), [0, .5, .8, .9, .95, .99, 1],
+                    labels=["0-50%", "50-80%", "80-90%", "90-95%", "95-99%", "top 1%"])
+    t = pd.DataFrame({"predicted": p, "observed": d.target.to_numpy()})
+    return t.groupby(groups, observed=True).mean()
 
 
 def logit(x, y):
@@ -59,7 +86,7 @@ def main():
     no_fwi = [f for f in FEATURES if f not in FWI_FEATURES]
     models = {
         "FWI alone": (logit(fwi_x(train), train.target), fwi_x),
-        "FWI + local history": (logit(fwi_hist_x(train), train.target), fwi_hist_x),
+        REFERENCE: (logit(fwi_hist_x(train), train.target), fwi_hist_x),
         "Logistic regression": (logit(train[FEATURES], train.target), lambda d: d[FEATURES]),
         "LightGBM without FWI": (boost(train, val, no_fwi), lambda d: d[no_fwi]),
         "LightGBM": (boost(train, val, FEATURES), lambda d: d[FEATURES]),
@@ -74,6 +101,17 @@ def main():
         res |= {k: m.predict_proba(x(d))[:, 1] for k, (m, x) in models.items()}
         print(f"\n{name}: {len(d)} rows, {d.target.mean():.2%} fire days")
         print(pd.DataFrame({k: scores(d.target, p) for k, p in res.items()}).T.round(4).to_string())
+        if name.startswith("TEST"):
+            print("\nPR-AUC, 95% interval (weekly bootstrap):")
+            print(bootstrap_gain(d, res["LightGBM"], res[REFERENCE]).round(3).to_string())
+            print("\nCalibration of LightGBM:")
+            print(calibration(d, res["LightGBM"]).round(4).to_string())
+            by_year = {y: scores(g.target, pd.Series(res["LightGBM"], d.index)[g.index])
+                       for y, g in d.groupby("year")}
+            print("\nLightGBM by year:")
+            print(pd.DataFrame(by_year).T.round(4).to_string())
+    MODEL.parent.mkdir(exist_ok=True)
+    gbm.booster_.save_model(MODEL, num_iteration=gbm.best_iteration_)
     imp = pd.Series(gbm.booster_.feature_importance("gain"), FEATURES)
     print(f"\nTop features (LightGBM, {gbm.best_iteration_} trees):")
     print((imp / imp.sum()).sort_values(ascending=False).head(8).map("{:.1%}".format).to_string())

@@ -2,7 +2,7 @@
 
 Daily wildfire risk prediction for Portuguese municipalities.
 
-**Status:** in progress (step 3: comparison with the FWI).
+**Status:** in progress (model frozen, interactive map next).
 
 ## Setup
 
@@ -35,6 +35,29 @@ python src/train.py
 One row per municipality and day. Target: at least one fire of 1 ha or more.
 The model is compared with the Canadian Fire Weather Index (FWI), computed in `src/fwi.py`.
 The split follows time: training up to 2021, validation on 2022-2023, final test on 2024-2025.
+
+## Results
+
+Final test on 2024-2025 (203,218 municipality-days, 1.03% with a fire of 1 ha or more),
+run once after the model was frozen:
+
+| Model | PR-AUC | ROC-AUC | Fires in the top 5% riskiest rows |
+|---|---|---|---|
+| FWI alone | 0.028 | 0.765 | 15% |
+| Climatology (municipality and month) | 0.069 | 0.843 | 36% |
+| FWI + local history | 0.117 | 0.884 | 43% |
+| Logistic regression | 0.149 | 0.884 | 47% |
+| **LightGBM** | **0.144** | **0.905** | **49%** |
+
+LightGBM beats "FWI + local history" by 23% in PR-AUC (95% interval: +6% to +47%).
+
+Limits:
+- logistic regression is on par with LightGBM, slightly ahead in PR-AUC;
+- the highest risks are overestimated (top 1%: 30% predicted, 22% observed);
+- weather is observed (ERA5), so scores with real forecasts would be lower;
+- the FWI uses daily extremes instead of noon weather.
+
+Full output: `reports/results.txt`.
 
 ## Tests
 
