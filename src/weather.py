@@ -18,6 +18,7 @@ RAW = ROOT / "data" / "raw" / "weather"
 CELLS = ROOT / "data" / "processed" / "municipalities.csv"
 OUT = ROOT / "data" / "processed" / "weather.csv"
 STEP = 0.25
+BATCH = 25
 START_LAG = pd.Timedelta(days=92)  # history needed for drought features
 VARS = ["temperature_2m_max", "relative_humidity_2m_min", "wind_speed_10m_max",
         "precipitation_sum", "et0_fao_evapotranspiration"]
@@ -40,21 +41,47 @@ def municipalities(fires: pd.DataFrame) -> pd.DataFrame:
 
 
 def fetch(lat: float, lon: float, start: str, end: str) -> pd.DataFrame:
-    params = {
-        "latitude": lat, "longitude": lon, "start_date": start, "end_date": end,
-        "daily": ",".join(VARS), "models": "era5", "elevation": "nan",
-        "timezone": "Europe/Lisbon",
-    }
-    return get_daily(URL, params)
+    return get_daily(URL, era5(start, end) | {"latitude": lat, "longitude": lon})
+
+
+def era5(start: str, end: str) -> dict:
+    return {"start_date": start, "end_date": end, "daily": ",".join(VARS), "models": "era5",
+            "elevation": "nan", "timezone": "Europe/Lisbon"}
 
 
 def get_daily(url: str, params: dict) -> pd.DataFrame:
+    return to_frame(get_json(url, params))
+
+
+def get_daily_many(url: str, params: dict, cells: pd.DataFrame) -> pd.DataFrame:
+    """Daily weather of several cells (cell, cell_lat, cell_lon), BATCH per request."""
+    frames = []
+    for i in range(0, len(cells), BATCH):
+        part = cells.iloc[i:i + BATCH]
+        q = params | {"latitude": ",".join(map(str, part.cell_lat)),
+                      "longitude": ",".join(map(str, part.cell_lon))}
+        if "elevation" in params:
+            q["elevation"] = ",".join([params["elevation"]] * len(part))
+        data = get_json(url, q)
+        data = data if isinstance(data, list) else [data]
+        assert len(data) == len(part)
+        frames += [to_frame(d).assign(cell=c) for d, c in zip(data, part.cell)]
+        print(f"  {url.split('/')[2]}: {i + len(part)}/{len(cells)} cells", flush=True)
+    return pd.concat(frames, ignore_index=True)
+
+
+def to_frame(data: dict) -> pd.DataFrame:
+    return pd.DataFrame(data["daily"]).rename(columns={"time": "date"})
+
+
+def get_json(url: str, params: dict):
     errors = 0
     while True:
         try:
-            r = requests.get(url, params=params, timeout=120)
-        except requests.RequestException:
+            r = requests.get(url, params=params, timeout=(10, 60))
+        except requests.RequestException as e:
             errors += 1
+            print(f"  network error {errors}/5: {type(e).__name__}", flush=True)
             if errors == 5:
                 raise
             time.sleep(10 * errors)
@@ -69,11 +96,12 @@ def get_daily(url: str, params: dict) -> pd.DataFrame:
             continue
         if r.status_code >= 500 and errors < 4:
             errors += 1
+            print(f"  server error {r.status_code}, retry {errors}", flush=True)
             time.sleep(10 * errors)
             continue
         if not r.ok:
             raise SystemExit(f"Open-Meteo error {r.status_code}: {r.text}")
-        return pd.DataFrame(r.json()["daily"]).rename(columns={"time": "date"})
+        return r.json()
 
 
 def main():

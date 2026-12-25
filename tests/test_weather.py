@@ -29,3 +29,21 @@ def test_rate_limits(monkeypatch):
     assert waits == [65]
     with pytest.raises(weather.DailyLimit):
         weather.fetch(41, -8, "2020-01-01", "2020-01-01")
+
+
+def test_many_cells(monkeypatch):
+    asked = []
+
+    def reply(url, params):
+        lats = params["latitude"].split(",")
+        asked.append(len(lats))
+        assert params["elevation"].split(",") == ["nan"] * len(lats)
+        out = [{"daily": {"time": ["2020-01-01"], "x": [float(a)]}} for a in lats]
+        return out if len(out) > 1 else out[0]
+
+    monkeypatch.setattr(weather, "get_json", reply)
+    cells = pd.DataFrame({"cell": [f"c{i}" for i in range(26)],
+                          "cell_lat": [float(i) for i in range(26)], "cell_lon": -8.0})
+    d = weather.get_daily_many("https://a.b/c", {"elevation": "nan"}, cells)
+    assert asked == [25, 1]
+    assert d.cell.tolist() == cells.cell.tolist() and d.x.tolist() == cells.cell_lat.tolist()

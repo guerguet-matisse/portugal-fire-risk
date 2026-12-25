@@ -43,11 +43,17 @@ jobs:
               shutil.copy(live, repo)
           EOF
       - name: Make today's forecast
+        id: forecast
         run: python src/predict.py
-        timeout-minutes: 25
+        timeout-minutes: 15
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Report a failed forecast
+        if: steps.forecast.outcome != 'success'
+        run: |
+          echo "::error::The site is online, but with an older forecast."
+          exit 1
